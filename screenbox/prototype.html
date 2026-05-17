@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<title>ScreenBox</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: #1a1a2e;
+  color: #eee;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ---- Simuloitu tausta ---- */
+#desktop {
+  position: fixed; inset: 0;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 55%, #0f3460 100%);
+}
+.fw {
+  position: absolute;
+  background: #23233a;
+  border: 1px solid #3a3a55;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.fwt {
+  background: #2d2d48;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #999;
+  border-bottom: 1px solid #3a3a55;
+}
+.fwb {
+  padding: 11px;
+  font-size: 12px;
+  color: #777;
+  line-height: 1.75;
+}
+
+/* ---- Dim-paneelit ---- */
+.dim { position: fixed; background: rgba(0,0,0,0.52); pointer-events: none; z-index: 50; }
+
+/* ================================================================
+   PÄÄELEMENTTI: toolbar + capture-alue yhtenä blokkina
+   ================================================================ */
+#app {
+  position: fixed;
+  z-index: 100;
+  min-width: 200px;
+  min-height: 120px;
+  /* Koko asetetaan JS:ssä */
+}
+
+/* ---- Toolbar ---- */
+#toolbar {
+  background: rgba(30, 34, 52, 0.97);
+  border: 1px solid rgba(66,133,244,0.6);
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 34px;
+  padding: 0 6px 0 0;
+  cursor: move;
+  backdrop-filter: blur(6px);
+}
+
+/* Drag-alue vasemmalla */
+#drag-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 100%;
+  color: #444;
+  font-size: 14px;
+  cursor: move;
+  flex-shrink: 0;
+}
+#drag-grip::before { content: "⠿"; font-size: 16px; }
+
+/* Separator */
+.sep {
+  width: 1px;
+  height: 18px;
+  background: #2e3250;
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* Toolbar-napit */
+.tbtn {
+  background: none;
+  border: none;
+  color: #aaa;
+  cursor: pointer;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: background .12s, color .12s;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.tbtn:hover { background: rgba(255,255,255,0.07); color: #eee; }
+.tbtn.primary {
+  background: rgba(30,160,80,0.25);
+  color: #5de89a;
+  border: 1px solid rgba(60,200,100,0.25);
+}
+.tbtn.primary:hover { background: rgba(30,160,80,0.4); }
+.tbtn.active { background: rgba(66,133,244,0.2); color: #7ab3ff; }
+
+/* Counter */
+#counter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px;
+  cursor: pointer;
+  border-radius: 5px;
+  height: 26px;
+  transition: background .12s;
+}
+#counter-wrap:hover { background: rgba(255,255,255,0.06); }
+
+#counter-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7ab3ff;
+  min-width: 28px;
+  text-align: center;
+}
+
+#counter-dots {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #2e3250;
+  transition: background .2s;
+}
+.dot.filled { background: #4285f4; }
+.dot.warn   { background: #f4a400; }
+.dot.full   { background: #ea4335; }
+
+/* Spacer */
+.flex1 { flex: 1; }
+
+/* ---- Kaappauslaatikko ---- */
+#capture-area {
+  border: 1.5px solid rgba(66,133,244,0.85);
+  border-top: none;
+  background: rgba(40,100,255,0.09);
+  border-radius: 0 0 6px 6px;
+  width: 100%;
+  position: relative;
+  /* korkeus asetetaan JS:ssä */
+}
+
+#area-dims {
+  position: absolute;
+  bottom: 5px; right: 8px;
+  font-size: 10px;
+  color: rgba(130,180,255,0.6);
+  pointer-events: none;
+}
+
+/* Resize handles */
+.rh {
+  position: absolute;
+  width: 10px; height: 10px;
+  background: rgba(66,133,244,0.9);
+  border: 1.5px solid rgba(255,255,255,0.7);
+  border-radius: 2px;
+  z-index: 102;
+}
+.rh.nw { top:-5px;  left:-5px;  cursor:nw-resize; }
+.rh.n  { top:-5px;  left:calc(50% - 5px); cursor:n-resize; }
+.rh.ne { top:-5px;  right:-5px; cursor:ne-resize; }
+.rh.e  { top:calc(50% - 5px); right:-5px; cursor:e-resize; }
+.rh.se { bottom:-5px; right:-5px; cursor:se-resize; }
+.rh.s  { bottom:-5px; left:calc(50% - 5px); cursor:s-resize; }
+.rh.sw { bottom:-5px; left:-5px; cursor:sw-resize; }
+.rh.w  { top:calc(50% - 5px); left:-5px; cursor:w-resize; }
+
+/* ================================================================
+   THUMBNAIL STRIP (näkyy counter-klikkauksella)
+   ================================================================ */
+#thumb-strip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: rgba(18,20,36,0.97);
+  border: 1px solid rgba(66,133,244,0.35);
+  border-radius: 6px;
+  padding: 8px;
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  z-index: 300;
+  overflow-x: auto;
+  max-height: 90px;
+  backdrop-filter: blur(8px);
+  /* Aluksi piilotettu */
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity .18s, transform .18s;
+}
+#thumb-strip.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+#thumb-strip::-webkit-scrollbar { height: 3px; }
+#thumb-strip::-webkit-scrollbar-thumb { background: #334; border-radius: 2px; }
+
+.sthumb {
+  position: relative;
+  height: 60px;
+  flex-shrink: 0;
+  border: 1px solid #333;
+  border-radius: 3px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color .12s;
+}
+.sthumb:hover { border-color: #4285f4; }
+.sthumb canvas { height: 100%; width: auto; display: block; }
+.sthumb .sdel {
+  position: absolute; top:2px; right:2px;
+  background: rgba(200,30,30,0.75);
+  color: #fff; font-size: 9px; font-weight: 700;
+  padding: 1px 4px; border-radius: 2px;
+  display: none; cursor: pointer;
+}
+.sthumb:hover .sdel { display: block; }
+.sthumb .snum {
+  position: absolute; bottom:2px; left:3px;
+  background: rgba(0,0,0,0.6);
+  color: #bbb; font-size: 9px;
+  padding: 1px 3px; border-radius: 2px;
+  pointer-events: none;
+}
+
+#strip-empty {
+  color: #444; font-size: 12px; width: 100%; text-align: center; padding: 8px 0;
+}
+
+/* ================================================================
+   SETTINGS POPOVER
+   ================================================================ */
+#settings-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 220px;
+  background: rgba(18,20,36,0.97);
+  border: 1px solid rgba(66,133,244,0.35);
+  border-radius: 8px;
+  padding: 14px;
+  z-index: 300;
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity .18s, transform .18s;
+}
+#settings-pop.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+#settings-pop h3 {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #4285f4;
+  text-transform: uppercase;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #1e2238;
+}
+
+.pop-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.pop-row label { font-size: 11px; color: #778; }
+
+.pop-divider {
+  height: 1px;
+  background: #1e2238;
+  margin: 2px 0;
+}
+
+input[type=number], select, input[type=text] {
+  background: #1a1c2e;
+  border: 1px solid #2e3250;
+  color: #ddd;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  width: 72px;
+  text-align: right;
+}
+select { width: 120px; text-align: left; }
+input[type=text] { width: 120px; text-align: left; }
+
+input:focus, select:focus { outline: none; border-color: #4285f4; }
+
+.pop-row-full { display: flex; flex-direction: column; gap: 4px; }
+.pop-row-full label { font-size: 11px; color: #778; }
+
+.btn-export-pop {
+  background: #4285f4;
+  color: #fff;
+  border: none;
+  padding: 7px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  width: 100%;
+  transition: background .12s;
+}
+.btn-export-pop:hover { background: #3574e2; }
+.btn-export-pop:disabled { background: #1e2238; color: #445; cursor: not-allowed; }
+
+.btn-clear-pop {
+  background: none;
+  color: #ea4335;
+  border: 1px solid rgba(234,67,53,0.4);
+  padding: 5px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 11px;
+  width: 100%;
+  transition: background .12s;
+}
+.btn-clear-pop:hover { background: rgba(234,67,53,0.1); }
+.btn-clear-pop:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* Flash */
+#flash {
+  position: fixed; inset: 0; background: #fff; z-index: 500;
+  opacity: 0; pointer-events: none; transition: opacity .07s;
+}
+#flash.pop { opacity: 0.4; }
+
+/* Toast */
+#toast {
+  position: fixed; bottom: 16px;
+  left: 50%; transform: translateX(-50%);
+  background: rgba(16,18,32,0.97);
+  border: 1px solid rgba(66,133,244,0.5);
+  color: #ccc; padding: 7px 16px;
+  border-radius: 6px; font-size: 12px;
+  z-index: 600; white-space: nowrap;
+  opacity: 0; transition: opacity .22s;
+  pointer-events: none;
+}
+#toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- Simuloitu tausta -->
+<div id="desktop">
+  <div class="fw" style="left:60px;top:60px;width:360px;">
+    <div class="fwt">📄 Dokumentti.txt</div>
+    <div class="fwb">
+      Lorem ipsum dolor sit amet, consectetur adipiscing.<br>
+      Sed do eiusmod tempor incididunt ut labore et dolore.<br>
+      Ut enim ad minim veniam, quis nostrud exercitation.<br>
+      <span style="color:#5aaa5a;">← tätä kaappaat</span>
+    </div>
+  </div>
+  <div class="fw" style="left:470px;top:90px;width:270px;">
+    <div class="fwt">📊 Raportti Q1</div>
+    <div class="fwb" style="font-size:11px;">
+      <div style="display:flex;justify-content:space-between;"><span>Myynti</span><span style="color:#5aaa5a;">+12%</span></div>
+      <div style="display:flex;justify-content:space-between;"><span>Kulut</span><span style="color:#ea4335;">−5%</span></div>
+      <div style="display:flex;justify-content:space-between;"><span>Tulos</span><span style="color:#4285f4;">+17%</span></div>
+    </div>
+  </div>
+  <div class="fw" style="left:100px;top:300px;width:240px;">
+    <div class="fwt">💻 Terminaali</div>
+    <div class="fwb" style="font-family:monospace;font-size:11px;color:#5aaa5a;">
+      $ python screenbox.py<br>
+      &gt; Valmis. Paina Kaappaa.<br>
+      <span style="color:#4285f4;">█</span>
+    </div>
+  </div>
+  <div class="fw" style="left:400px;top:280px;width:200px;">
+    <div class="fwt">🖼️ Galleria</div>
+    <div class="fwb">
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;">
+        <div style="background:#2a3a4a;border-radius:3px;height:36px;"></div>
+        <div style="background:#3a2a4a;border-radius:3px;height:36px;"></div>
+        <div style="background:#2a4a3a;border-radius:3px;height:36px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Dimming -->
+<div id="dt" class="dim"></div>
+<div id="db" class="dim"></div>
+<div id="dl" class="dim"></div>
+<div id="dr" class="dim"></div>
+
+<!-- Pääelementti -->
+<div id="app">
+
+  <!-- Toolbar -->
+  <div id="toolbar">
+    <div id="drag-grip"></div>
+    <div class="sep"></div>
+
+    <button class="tbtn primary" id="cap-btn">📸 Kaappaa</button>
+
+    <div class="sep"></div>
+
+    <!-- Counter + pisteet -->
+    <div id="counter-wrap" title="Näytä / piilota kuvat">
+      <span id="counter-text">0/8</span>
+      <div id="counter-dots"></div>
+    </div>
+
+    <div class="flex1"></div>
+
+    <button class="tbtn" id="settings-btn" title="Asetukset">⚙</button>
+    <button class="tbtn" id="export-btn"   title="Vie tiedostoon" disabled>⬇</button>
+  </div>
+
+  <!-- Kaappauslaatikko -->
+  <div id="capture-area">
+    <div id="area-dims"></div>
+
+    <!-- Thumbnail strip (yllä) -->
+    <div id="thumb-strip">
+      <div id="strip-empty">Ei kaappauksia</div>
+    </div>
+
+    <!-- Settings popover (alla) -->
+    <div id="settings-pop">
+      <h3>Asetukset</h3>
+
+      <div class="pop-row">
+        <label>Max kuvaa</label>
+        <input type="number" id="s-max-img" value="8" min="1" max="20">
+      </div>
+      <div class="pop-row">
+        <label>Max koko (MB)</label>
+        <input type="number" id="s-max-mb" value="50" min="1" max="500">
+      </div>
+      <div class="pop-row">
+        <label>Kun täynnä</label>
+        <select id="s-behavior">
+          <option value="ring">Korvaa vanhin</option>
+          <option value="stop">Pysäytä</option>
+          <option value="warn">Kysy</option>
+        </select>
+      </div>
+
+      <div class="pop-divider"></div>
+
+      <div class="pop-row">
+        <label>Formaatti</label>
+        <select id="s-format">
+          <option value="pdf">PDF</option>
+          <option value="imgs">PNG-kuvat</option>
+        </select>
+      </div>
+      <div class="pop-row-full">
+        <label>Tiedostonimi</label>
+        <input type="text" id="s-name" value="kaappaukset">
+      </div>
+
+      <div class="pop-divider"></div>
+
+      <button class="btn-export-pop" id="pop-export-btn" disabled>⬇ Vie tiedostoon</button>
+      <button class="btn-clear-pop"  id="pop-clear-btn"  disabled>🗑 Tyhjennä puskuri</button>
+    </div>
+
+    <!-- Resize handles (capture-area:n suhteen) -->
+    <div class="rh nw" data-d="nw"></div>
+    <div class="rh n"  data-d="n"></div>
+    <div class="rh ne" data-d="ne"></div>
+    <div class="rh e"  data-d="e"></div>
+    <div class="rh se" data-d="se"></div>
+    <div class="rh s"  data-d="s"></div>
+    <div class="rh sw" data-d="sw"></div>
+    <div class="rh w"  data-d="w"></div>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div id="toast"></div>
+
+<script>
+// ================================================================
+// Vakiot & tila
+// ================================================================
+const TOOLBAR_H = 34;
+const MIN_W = 200, MIN_AH = 80;
+
+let ax = 100, ay = 100, aw = 480, ah = 320; // app x/y, area width/height
+let maxImg = 8, maxMB = 50;
+const buffer = [];
+let thumbVisible = false, settingsVisible = false;
+
+// ================================================================
+// DOM
+// ================================================================
+const appEl       = document.getElementById('app');
+const captureArea = document.getElementById('capture-area');
+const toolbar     = document.getElementById('toolbar');
+const dimsEl      = document.getElementById('area-dims');
+const capBtn      = document.getElementById('cap-btn');
+const exportBtn   = document.getElementById('export-btn');
+const counterWrap = document.getElementById('counter-wrap');
+const counterText = document.getElementById('counter-text');
+const counterDots = document.getElementById('counter-dots');
+const thumbStrip  = document.getElementById('thumb-strip');
+const stripEmpty  = document.getElementById('strip-empty');
+const settingsPop = document.getElementById('settings-pop');
+const settingsBtn = document.getElementById('settings-btn');
+const flash       = document.getElementById('flash');
+const toastEl     = document.getElementById('toast');
+
+const sMaxImg   = document.getElementById('s-max-img');
+const sMaxMB    = document.getElementById('s-max-mb');
+const sBehavior = document.getElementById('s-behavior');
+const sFormat   = document.getElementById('s-format');
+const sName     = document.getElementById('s-name');
+const popExport = document.getElementById('pop-export-btn');
+const popClear  = document.getElementById('pop-clear-btn');
+
+// ================================================================
+// Layout
+// ================================================================
+function applyLayout() {
+  appEl.style.cssText = `left:${ax}px;top:${ay}px;width:${aw}px;`;
+  captureArea.style.height = ah + 'px';
+  dimsEl.textContent = `${aw} × ${ah} px`;
+  updateDim();
+}
+
+function updateDim() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const totalH = TOOLBAR_H + ah;
+  setD('dt', 0,        0,           vw,          ay);
+  setD('db', 0,        ay+totalH,   vw,          vh - ay - totalH);
+  setD('dl', 0,        ay,          ax,           totalH);
+  setD('dr', ax+aw,    ay,          vw-ax-aw,     totalH);
+}
+
+function setD(id, x, y, w, h) {
+  const el = document.getElementById(id);
+  el.style.cssText = `left:${x}px;top:${y}px;width:${Math.max(0,w)}px;height:${Math.max(0,h)}px;`;
+}
+
+window.addEventListener('resize', updateDim);
+applyLayout();
+
+// ================================================================
+// Drag (toolbar)
+// ================================================================
+let dragging = false, dox = 0, doy = 0;
+
+toolbar.addEventListener('mousedown', e => {
+  if (e.target.tagName === 'BUTTON' || e.target.closest('button')) return;
+  dragging = true;
+  dox = e.clientX - ax;
+  doy = e.clientY - ay;
+  closePopovers();
+  e.preventDefault();
+});
+
+// ================================================================
+// Resize (rh handles, relative to capture-area)
+// ================================================================
+let resizing = false, rdir = '', rsx = 0, rsy = 0, rax = 0, ray = 0, raw = 0, rah = 0;
+
+document.querySelectorAll('.rh').forEach(h => {
+  h.addEventListener('mousedown', e => {
+    resizing = true;
+    rdir = h.dataset.d;
+    rsx = e.clientX; rsy = e.clientY;
+    rax = ax; ray = ay; raw = aw; rah = ah;
+    closePopovers();
+    e.preventDefault(); e.stopPropagation();
+  });
+});
+
+document.addEventListener('mousemove', e => {
+  if (dragging) {
+    ax = clamp(e.clientX - dox, 0, window.innerWidth - aw);
+    ay = clamp(e.clientY - doy, 0, window.innerHeight - TOOLBAR_H - ah);
+    applyLayout();
+  }
+  if (resizing) {
+    const dx = e.clientX - rsx, dy = e.clientY - rsy;
+    let nx = rax, ny = ray, nw = raw, nh = rah;
+    if (rdir.includes('e')) nw = Math.max(MIN_W, raw + dx);
+    if (rdir.includes('s')) nh = Math.max(MIN_AH, rah + dy);
+    if (rdir.includes('w')) { nw = Math.max(MIN_W, raw - dx); nx = rax + raw - nw; }
+    if (rdir.includes('n')) { nh = Math.max(MIN_AH, rah - dy); ny = ray + rah - nh; }
+    ax = nx; ay = ny; aw = nw; ah = nh;
+    applyLayout();
+  }
+});
+
+document.addEventListener('mouseup', () => { dragging = false; resizing = false; });
+
+// ================================================================
+// Popoverien hallinta
+// ================================================================
+counterWrap.addEventListener('click', e => {
+  e.stopPropagation();
+  thumbVisible = !thumbVisible;
+  settingsVisible = false;
+  updatePopovers();
+});
+
+settingsBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  settingsVisible = !settingsVisible;
+  thumbVisible = false;
+  updatePopovers();
+});
+
+document.addEventListener('click', () => closePopovers());
+captureArea.addEventListener('click', e => e.stopPropagation());
+
+function closePopovers() {
+  thumbVisible = false;
+  settingsVisible = false;
+  updatePopovers();
+}
+
+function updatePopovers() {
+  thumbStrip.classList.toggle('visible', thumbVisible && buffer.length > 0);
+  settingsPop.classList.toggle('visible', settingsVisible);
+  settingsBtn.classList.toggle('active', settingsVisible);
+  counterWrap.title = thumbVisible ? 'Piilota kuvat' : 'Näytä kuvat';
+}
+
+// ================================================================
+// Kaappaus
+// ================================================================
+capBtn.addEventListener('click', capture);
+
+function capture() {
+  const totalMB = bufMB();
+  const behavior = sBehavior.value;
+
+  if (buffer.length >= maxImg || totalMB >= maxMB) {
+    if (behavior === 'stop') { toast('Puskuri täynnä — kaappaus estetty'); return; }
+    if (behavior === 'warn') {
+      if (!confirm(`Puskuri täynnä (${buffer.length}/${maxImg}, ${totalMB.toFixed(1)} MB).\nLisätäänkö silti?`)) return;
+    }
+    buffer.shift();
+  }
+
+  flash.classList.add('pop');
+  setTimeout(() => flash.classList.remove('pop'), 110);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = aw; canvas.height = ah;
+  const ctx = canvas.getContext('2d');
+
+  const hue = (buffer.length * 53 + 180) % 360;
+  const g = ctx.createLinearGradient(0, 0, aw, ah);
+  g.addColorStop(0, `hsl(${hue},22%,11%)`);
+  g.addColorStop(1, `hsl(${(hue+50)%360},28%,17%)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, aw, ah);
+
+  ctx.fillStyle = `hsla(${hue},45%,55%,0.2)`;
+  [[16,44,aw*0.58,14],[16,68,aw*0.42,11],[16,89,aw*0.52,11],[16,110,aw*0.35,11]].forEach(([x,y,w,h]) => ctx.fillRect(x,y,w,h));
+
+  const n = buffer.length + 1;
+  ctx.fillStyle = 'rgba(100,160,255,0.65)';
+  ctx.font = `bold ${Math.max(10,aw/38)}px monospace`;
+  ctx.fillText(`KAAPPAUS #${n}`, 10, 22);
+  ctx.fillStyle = 'rgba(130,200,130,0.5)';
+  ctx.font = `${Math.max(9,aw/52)}px monospace`;
+  ctx.fillText(`${aw}×${ah}  ${new Date().toLocaleTimeString('fi')}`, 10, ah - 8);
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const bytes = Math.round(dataUrl.length * 0.75);
+  buffer.push({ canvas, dataUrl, bytes, w: aw, h: ah, time: new Date() });
+
+  if (thumbVisible) updatePopovers(); // päivitä strip jos auki
+  renderUI();
+  toast(`📸 Kuva ${buffer.length}/${maxImg}  (${fmtB(bytes)})`);
+}
+
+// ================================================================
+// Render
+// ================================================================
+function renderUI() {
+  const n = buffer.length;
+  counterText.textContent = `${n}/${maxImg}`;
+
+  // Pisteet
+  counterDots.innerHTML = '';
+  const pct = Math.max(n / maxImg, bufMB() / maxMB);
+  for (let i = 0; i < maxImg; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i < n ? (pct >= 1 ? ' full' : pct >= 0.75 ? ' warn' : ' filled') : '');
+    counterDots.appendChild(d);
+  }
+
+  exportBtn.disabled = n === 0;
+  popExport.disabled = n === 0;
+  popClear.disabled  = n === 0;
+
+  // Thumbnail strip
+  thumbStrip.innerHTML = '';
+  if (n === 0) {
+    thumbStrip.appendChild(Object.assign(document.createElement('div'), { id:'strip-empty', className:'', textContent:'Ei kaappauksia', style:'color:#444;font-size:12px;padding:8px 4px;' }));
+  } else {
+    buffer.forEach((item, i) => {
+      const div = document.createElement('div');
+      div.className = 'sthumb';
+
+      const aspect = item.h / item.w;
+      const dispH = 60;
+      const dispW = Math.round(dispH / aspect);
+
+      const c = document.createElement('canvas');
+      c.width = dispW * 2; c.height = dispH * 2;
+      c.getContext('2d').drawImage(item.canvas, 0, 0, c.width, c.height);
+
+      const num = document.createElement('div');
+      num.className = 'snum'; num.textContent = `#${i+1}`;
+
+      const del = document.createElement('div');
+      del.className = 'sdel'; del.textContent = '✕';
+      del.addEventListener('click', e => {
+        e.stopPropagation();
+        buffer.splice(i, 1);
+        renderUI();
+        if (thumbVisible && buffer.length > 0) updatePopovers();
+        else if (buffer.length === 0) closePopovers();
+        toast(`Kuva #${i+1} poistettu`);
+      });
+
+      div.append(c, num, del);
+      thumbStrip.appendChild(div);
+    });
+  }
+
+  if (thumbVisible) thumbStrip.classList.toggle('visible', n > 0);
+}
+
+// ================================================================
+// Asetukset
+// ================================================================
+sMaxImg.addEventListener('change', () => { maxImg = clamp(parseInt(sMaxImg.value)||8,1,20); sMaxImg.value=maxImg; renderUI(); });
+sMaxMB.addEventListener('change',  () => { maxMB  = clamp(parseInt(sMaxMB.value)||50,1,500); sMaxMB.value=maxMB; renderUI(); });
+
+// ================================================================
+// Vienti
+// ================================================================
+function doExport() {
+  const fmt  = sFormat.value;
+  const name = sName.value.trim() || 'kaappaukset';
+  fmt === 'pdf' ? exportPDF(name) : exportImgs(name);
+  settingsVisible = false;
+  updatePopovers();
+}
+
+exportBtn.addEventListener('click', doExport);
+popExport.addEventListener('click', doExport);
+
+function exportPDF(name) {
+  if (!window.jspdf) { toast('jsPDF ei ladattu'); return; }
+  toast('Luodaan PDF…');
+  setTimeout(() => {
+    try {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ unit:'px', compress:true });
+      pdf.deletePage(1);
+      buffer.forEach((item, i) => {
+        pdf.addPage([item.w, item.h], item.w >= item.h ? 'l' : 'p');
+        pdf.addImage(item.dataUrl, 'PNG', 0, 0, item.w, item.h);
+        pdf.setFontSize(7); pdf.setTextColor(100,100,120);
+        pdf.text(`${i+1}/${buffer.length}  ${item.time.toLocaleString('fi')}  ${item.w}×${item.h}`, 4, item.h-3);
+      });
+      pdf.save(`${name}.pdf`);
+      toast(`✓ ${name}.pdf  (${buffer.length} sivua)`);
+    } catch(e) { toast('Virhe: ' + e.message); }
+  }, 40);
+}
+
+function exportImgs(name) {
+  buffer.forEach((item, i) => {
+    const a = document.createElement('a');
+    a.href = item.dataUrl;
+    a.download = `${name}_${String(i+1).padStart(2,'0')}.png`;
+    a.click();
+  });
+  toast(`↓ ${buffer.length} PNG-tiedostoa…`);
+}
+
+// ================================================================
+// Tyhjennä
+// ================================================================
+popClear.addEventListener('click', () => {
+  if (!buffer.length) return;
+  if (confirm(`Poistetaanko kaikki ${buffer.length} kuvaa?`)) {
+    buffer.length = 0;
+    renderUI();
+    closePopovers();
+    toast('Puskuri tyhjennetty');
+  }
+});
+
+// ================================================================
+// Apufunktiot
+// ================================================================
+function clamp(v,a,b) { return Math.max(a,Math.min(b,v)); }
+function bufMB() { return buffer.reduce((s,i)=>s+i.bytes,0)/1024/1024; }
+function fmtB(b) { return b < 1048576 ? `${Math.round(b/1024)} KB` : `${(b/1048576).toFixed(1)} MB`; }
+
+let tTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(tTimer);
+  tTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+
+renderUI();
+</script>
+</body>
+</html>

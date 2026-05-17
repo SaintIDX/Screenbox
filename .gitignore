@@ -1,0 +1,30 @@
+# Track only ScreenBox projects — ignore everything else
+/*
+!/screenbox/
+!/ScreenBoxCS/
+!/ScreenBoxCS_v1/
+!/.gitignore
+!/.gitattributes
+!/README.md
+
+# C# / .NET build artifacts
+**/bin/
+**/obj/
+**/packages/
+**/.vs/
+**/*.user
+**/*.suo
+**/_ReSharper*/
+**/publish/
+
+# Python
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.venv/
+**/venv/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

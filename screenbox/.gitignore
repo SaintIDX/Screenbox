@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyw.log
+
+# User settings & history — not for version control
+.screenbox_settings.json
+.screenbox_recents.json

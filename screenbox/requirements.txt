@@ -1,0 +1,6 @@
+PyQt5>=5.15
+reportlab>=3.6,<4.0
+Pillow>=9.0
+pypdf>=3.0
+# Valinnainen: AutoSnap-ominaisuus (ikkunantunnistus)
+# pip install pywin32

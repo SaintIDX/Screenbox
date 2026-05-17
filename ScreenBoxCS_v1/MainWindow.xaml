@@ -1,0 +1,199 @@
+<Window x:Class="ScreenBox.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ResizeMode="NoResize"
+        MinWidth="180" MinHeight="140"
+        Title="ScreenBox v1"
+        Width="420" Height="360">
+
+    <Border x:Name="RootBorder"
+            Background="#E5111111"
+            CornerRadius="6"
+            BorderBrush="#44FFFFFF"
+            BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="32"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Toolbar -->
+            <Border Grid.Row="0" Background="#CC1A1A1A" CornerRadius="6,6,0,0">
+                <DockPanel LastChildFill="False">
+
+                    <!-- Drag grip -->
+                    <Border DockPanel.Dock="Left" Width="22"
+                            Cursor="SizeAll"
+                            MouseLeftButtonDown="Grip_MouseDown"
+                            Background="Transparent"
+                            ToolTip="Siirrä">
+                        <TextBlock Text="⠿" Foreground="#555" FontSize="14"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Border>
+
+                    <Separator DockPanel.Dock="Left" Style="{x:Null}"
+                               Background="#33FFFFFF" Width="1" Margin="0,4"/>
+
+                    <!-- Capture -->
+                    <Button DockPanel.Dock="Left" x:Name="BtnCapture"
+                            Style="{StaticResource CaptureBtn}"
+                            Content="Capture" Margin="4,1"
+                            Click="BtnCapture_Click"
+                            ToolTip="Ota kuvakaappaus  [C] / [Ctrl+Shift+X] globaali"/>
+
+                    <Separator DockPanel.Dock="Left" Style="{x:Null}"
+                               Background="#33FFFFFF" Width="1" Margin="0,4"/>
+
+                    <!-- Nav: prev -->
+                    <Button DockPanel.Dock="Left" x:Name="BtnPrev"
+                            Style="{StaticResource ToolBtn}"
+                            Content="◀" Padding="6,0" Margin="2,1"
+                            Click="BtnPrev_Click" ToolTip="Edellinen  [←]"/>
+
+                    <!-- Counter -->
+                    <TextBlock DockPanel.Dock="Left" x:Name="TxtCounter"
+                               Text="0/0" Foreground="#AAAAAA" FontSize="11"
+                               VerticalAlignment="Center" Margin="2,0"/>
+
+                    <!-- Nav: next -->
+                    <Button DockPanel.Dock="Left" x:Name="BtnNext"
+                            Style="{StaticResource ToolBtn}"
+                            Content="▶" Padding="6,0" Margin="2,1"
+                            Click="BtnNext_Click" ToolTip="Seuraava  [→]"/>
+
+                    <!-- Import -->
+                    <Button DockPanel.Dock="Left" x:Name="BtnImport"
+                            Style="{StaticResource ToolBtn}"
+                            Content="⬆" Padding="6,0" Margin="2,1"
+                            Click="BtnImport_Click" ToolTip="Tuo kuvia"/>
+
+                    <!-- Copy to clipboard -->
+                    <Button DockPanel.Dock="Left" x:Name="BtnCopy"
+                            Style="{StaticResource ToolBtn}"
+                            Content="⎘" Padding="6,0" Margin="2,1"
+                            Click="BtnCopy_Click" ToolTip="Kopioi leikepöydälle  [Ctrl+C]"/>
+
+                    <!-- Spacer -->
+                    <StackPanel DockPanel.Dock="Left" Width="1" HorizontalAlignment="Stretch"/>
+
+                    <!-- Hamburger menu -->
+                    <Button DockPanel.Dock="Right" x:Name="BtnMenu"
+                            Style="{StaticResource ToolBtn}"
+                            Content="☰" Padding="10,0" Margin="2,1"
+                            Click="BtnMenu_Click" ToolTip="Valikko"/>
+
+                    <!-- Interval indicator -->
+                    <Border DockPanel.Dock="Right" x:Name="IntervalIndicator"
+                            Background="#882244CC" CornerRadius="3"
+                            Padding="6,0" Margin="2,4" Visibility="Collapsed"
+                            ToolTip="Autokaappaus käynnissä">
+                        <TextBlock Text="⏱" Foreground="#88AAFF" FontSize="11"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+
+                    <!-- Auto-export indicator -->
+                    <Border DockPanel.Dock="Right" x:Name="AutoExportIndicator"
+                            Background="#88226622" CornerRadius="3"
+                            Padding="6,0" Margin="2,4" Visibility="Collapsed"
+                            ToolTip="Auto-export päällä">
+                        <TextBlock Text="💾" Foreground="#88CC88" FontSize="10"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+
+                </DockPanel>
+            </Border>
+
+            <!-- Capture area -->
+            <Border Grid.Row="1" x:Name="CaptureArea"
+                    Background="#08FFFFFF"
+                    AllowDrop="True"
+                    MouseWheel="CaptureArea_MouseWheel"
+                    MouseRightButtonUp="CaptureArea_MouseRightButtonUp"
+                    MouseMove="CaptureArea_MouseMove"
+                    MouseLeftButtonDown="CaptureArea_MouseLeftButtonDown"
+                    DragEnter="CaptureArea_DragEnter"
+                    DragLeave="CaptureArea_DragLeave"
+                    DragOver="CaptureArea_DragOver"
+                    Drop="CaptureArea_Drop">
+                <Grid>
+                    <!-- Drop hint -->
+                    <TextBlock x:Name="DropHint"
+                               Text="Pudota kuvat tähän"
+                               Foreground="#44FFFFFF" FontSize="13"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               IsHitTestVisible="False"/>
+
+                    <!-- Captured image with zoom transform -->
+                    <Image x:Name="CaptureImage"
+                           Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           RenderTransformOrigin="0.5,0.5"
+                           IsHitTestVisible="False">
+                        <Image.RenderTransform>
+                            <ScaleTransform x:Name="ImageScale" ScaleX="1" ScaleY="1"/>
+                        </Image.RenderTransform>
+                    </Image>
+
+                    <!-- Drop highlight overlay -->
+                    <Border x:Name="DropOverlay"
+                            Background="#330077FF"
+                            BorderBrush="#660099FF"
+                            BorderThickness="2"
+                            CornerRadius="4"
+                            Visibility="Collapsed"
+                            IsHitTestVisible="False">
+                        <TextBlock Text="Pudota kuvat tähän" Foreground="#AADDFF"
+                                   FontSize="14" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+
+                    <!-- Zoom level indicator -->
+                    <Border x:Name="ZoomIndicator"
+                            HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="#88000000" CornerRadius="3"
+                            Padding="5,2" Margin="4" Visibility="Collapsed">
+                        <TextBlock x:Name="TxtZoom" Foreground="#AAAAAA" FontSize="10"
+                                   FontFamily="Consolas"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Thumbnail strip (Row 2, hidden by default) -->
+            <Border Grid.Row="2" x:Name="ThumbnailStrip"
+                    Background="#CC161616" Height="64"
+                    Visibility="Collapsed">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Hidden">
+                    <StackPanel x:Name="ThumbnailPanel" Orientation="Horizontal"
+                                Margin="4,4"/>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Status bar -->
+            <Border Grid.Row="3" x:Name="StatusBar"
+                    Background="#CC161616" Padding="8,3">
+                <DockPanel LastChildFill="False">
+                    <TextBlock x:Name="TxtImageInfo" DockPanel.Dock="Left"
+                               Foreground="#555" FontSize="10" FontFamily="Consolas"/>
+                    <TextBlock x:Name="TxtMemInfo" DockPanel.Dock="Right"
+                               Foreground="#555" FontSize="10" FontFamily="Consolas"/>
+                </DockPanel>
+            </Border>
+
+            <!-- Toast notification -->
+            <Border Grid.Row="4" x:Name="ToastBorder"
+                    Background="#CC223344" CornerRadius="0,0,5,5"
+                    Padding="8,4" Visibility="Collapsed">
+                <TextBlock x:Name="ToastText" Foreground="#BBDDFF"
+                           FontSize="11" TextWrapping="Wrap"/>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
